@@ -1,0 +1,10 @@
+name: "net.dns.enumerate"
+version: "0.1.0"
+description: "Resolve DNS records for scoped domains."
+risk: "passive"
+capabilities:
+  - "dns-query"
+entrypoint: "run.py:run"
+signing:
+  signed_by: null
+  signature: null
