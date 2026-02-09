@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from probekit.core.payloads import HttpRequestPayload
+from probekit.primitives import HttpRequest
 
 
 HEADER_ALLOWLIST = {"server", "x-powered-by", "content-type"}
@@ -9,16 +9,8 @@ HEADER_ALLOWLIST = {"server", "x-powered-by", "content-type"}
 def run(ctx) -> None:
     for target in ctx.engagement.targets:
         url = f"https://{target}"
-        payload = HttpRequestPayload(
-            kind="http.request",
-            capability="http-read",
-            risk="passive",
-            target=target,
-            url=url,
-            method="HEAD",
-            follow_redirects=False,
-        )
-        result = ctx.execute(payload)
+        primitive = HttpRequest(url=url, method="HEAD", follow_redirects=False)
+        result = ctx.execute(primitive)
         headers = result.data.get("headers", {})
         filtered = {key: value for key, value in headers.items() if key.lower() in HEADER_ALLOWLIST}
         ctx.finding(

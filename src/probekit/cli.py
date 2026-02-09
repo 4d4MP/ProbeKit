@@ -16,7 +16,8 @@ from probekit.core.config import ConfigError, load_engagement, load_output_confi
 from probekit.core.context import PluginContext
 from probekit.core.events import Event, EventStore
 from probekit.core.plugin import PluginError, discover_plugins, get_plugin_runner
-from probekit.core.policy import PolicyError, check_plugin_allowed, ensure_live_authorized
+from probekit.core.playbook import PlaybookError, lint_playbook, load_playbook, run_playbook
+from probekit.core.policy import PolicyError, PolicyEvaluator, ensure_live_authorized
 from probekit.core.report import generate_reports
 from probekit.core.session import SessionError, load_session_meta, start_session
 
@@ -25,8 +26,10 @@ install_rich_traceback()
 app = typer.Typer(help="ProbeKit: safe, policy-gated probing toolkit.")
 session_app = typer.Typer(help="Session management.")
 report_app = typer.Typer(help="Report generation.")
+playbook_app = typer.Typer(help="Playbook workflow execution.")
 app.add_typer(session_app, name="session")
 app.add_typer(report_app, name="report")
+app.add_typer(playbook_app, name="playbook")
 
 console = Console()
 
@@ -116,24 +119,39 @@ def exec_plugin(
         raise typer.Exit(code=1)
 
     manifest = plugins[plugin_name]
-    try:
-        check_plugin_allowed(engagement, manifest.risk, manifest.capabilities)
-        if mode == "live":
-            ensure_live_authorized(engagement)
-    except PolicyError as exc:
+    evaluator = PolicyEvaluator(engagement)
+    decision = evaluator.allow_plugin(manifest.risk, manifest.capabilities)
+    if not decision.allowed:
         EventStore(Path("events") / "events.jsonl").append(
             Event(
                 ts=EventStore.now_ts(),
                 session_id=session_meta.session_id,
-                type="error",
+                type="policy.denied",
                 plugin=manifest.name,
                 level="error",
-                message=str(exc),
-                data={},
+                message=decision.reason or "Policy denied plugin",
+                data={"plugin": manifest.name, "reason": decision.reason},
             )
         )
-        console.print(f"[red]Policy error:[/red] {exc}")
+        console.print(f"[red]Policy error:[/red] {decision.reason}")
         raise typer.Exit(code=1)
+    if mode == "live":
+        try:
+            ensure_live_authorized(engagement)
+        except PolicyError as exc:
+            EventStore(Path("events") / "events.jsonl").append(
+                Event(
+                    ts=EventStore.now_ts(),
+                    session_id=session_meta.session_id,
+                    type="policy.denied",
+                    plugin=manifest.name,
+                    level="error",
+                    message=str(exc),
+                    data={"plugin": manifest.name, "reason": str(exc)},
+                )
+            )
+            console.print(f"[red]Policy error:[/red] {exc}")
+            raise typer.Exit(code=1)
 
     event_store = EventStore(Path("events") / "events.jsonl")
     ctx = PluginContext(
@@ -163,7 +181,7 @@ def exec_plugin(
         else:
             runner(ctx)
     except PolicyError as exc:
-        ctx.emit_event("error", "error", str(exc), {})
+        ctx.emit_event("policy.denied", "error", str(exc), {})
         console.print(f"[red]Policy error:[/red] {exc}")
         raise typer.Exit(code=1)
     except PluginError as exc:
@@ -241,7 +259,77 @@ def replay() -> None:
     event_store = EventStore(Path("events") / "events.jsonl")
     with Progress(SpinnerColumn(), TextColumn("{task.description}"), console=console) as progress:
         task = progress.add_task("Replaying events", total=None)
-        generate_reports(event_store, output)
+        generate_reports(event_store, output, stop_at_last_report=True)
         progress.update(task, completed=1)
 
     console.print(Panel.fit("Replay complete (reports regenerated)", style="cyan"))
+
+
+@playbook_app.command("lint")
+def playbook_lint(path: Path = typer.Argument(..., help="Playbook path")) -> None:
+    """Lint a playbook file."""
+    errors = lint_playbook(path)
+    if errors:
+        console.print("[red]Playbook lint failed:[/red]")
+        for error in errors:
+            console.print(f"[red]- {error}[/red]")
+        raise typer.Exit(code=1)
+    console.print(Panel.fit("Playbook lint passed", style="green"))
+
+
+@playbook_app.command("plan")
+def playbook_plan(path: Path = typer.Argument(..., help="Playbook path")) -> None:
+    """Plan a playbook (dry-run)."""
+    _run_playbook(path, mode="dry-run", title="Playbook plan")
+
+
+@playbook_app.command("run")
+def playbook_run(
+    path: Path = typer.Argument(..., help="Playbook path"),
+    mode: str = typer.Option("dry-run", "--mode", help="dry-run or live"),
+) -> None:
+    """Run a playbook."""
+    _run_playbook(path, mode=mode, title="Playbook run")
+
+
+def _run_playbook(path: Path, mode: str, title: str) -> None:
+    mode = mode.lower()
+    if mode not in {"dry-run", "live"}:
+        console.print("[red]Mode must be dry-run or live[/red]")
+        raise typer.Exit(code=1)
+
+    engagement_path = Path("engagement.yaml")
+    output_path = Path("output_conf.yaml")
+    try:
+        engagement = load_engagement(engagement_path)
+        output = load_output_config(output_path)
+        session_meta = load_session_meta(Path("session") / "session.meta.yaml")
+        playbook = load_playbook(path)
+    except (ConfigError, SessionError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Playbook error:[/red] {exc}")
+        raise typer.Exit(code=1)
+
+    event_store = EventStore(Path("events") / "events.jsonl")
+
+    console.print(
+        Panel.fit(
+            f"{title}\nPlaybook: {playbook.playbook_id}\nMode: {mode}",
+            title="ProbeKit",
+            style="yellow" if mode == "dry-run" else "green",
+        )
+    )
+    try:
+        run_playbook(
+            playbook=playbook,
+            engagement=engagement,
+            output=output,
+            event_store=event_store,
+            session_id=session_meta.session_id,
+            mode=mode,
+        )
+    except (PlaybookError, PolicyError, PluginError) as exc:
+        console.print(f"[red]Playbook error:[/red] {exc}")
+        raise typer.Exit(code=1)

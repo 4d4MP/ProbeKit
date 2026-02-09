@@ -7,8 +7,14 @@ from probekit.core.config import OutputConfig
 from probekit.core.events import EventStore
 
 
-def generate_reports(event_store: EventStore, output: OutputConfig) -> dict[str, Path]:
+def generate_reports(
+    event_store: EventStore, output: OutputConfig, *, stop_at_last_report: bool = False
+) -> dict[str, Path]:
     events = event_store.read_all()
+    if stop_at_last_report:
+        last_index = _last_report_index(events)
+        if last_index is not None:
+            events = events[:last_index]
     filtered_events = [event for event in events if event.get("type") != "report.generated"]
     findings = [event for event in filtered_events if event.get("type") == "finding"]
     output_dir = Path(output.directory)
@@ -27,6 +33,14 @@ def generate_reports(event_store: EventStore, output: OutputConfig) -> dict[str,
         written["json"] = json_path
 
     return written
+
+
+def _last_report_index(events: list[dict[str, Any]]) -> int | None:
+    last_index = None
+    for index, event in enumerate(events):
+        if event.get("type") == "report.generated":
+            last_index = index
+    return last_index
 
 
 def _render_markdown(events: list[dict[str, Any]], findings: list[dict[str, Any]]) -> str:

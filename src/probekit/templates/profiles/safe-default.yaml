@@ -1,0 +1,18 @@
+profile:
+  id: "safe-default"
+  description: "Baseline safe defaults for passive and limited active probes."
+
+policy:
+  allowed_risks:
+    - "passive"
+    - "active"
+  allowed_capabilities:
+    - "dns-query"
+    - "http-read"
+    - "tcp-connect"
+    - "external-tool"
+  limits:
+    max_concurrent_actions: 5
+    timeout_seconds: 3.0
+  confirmations:
+    require_for: []

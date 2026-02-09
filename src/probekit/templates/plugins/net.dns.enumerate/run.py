@@ -1,17 +1,12 @@
 from __future__ import annotations
 
-from probekit.core.payloads import DnsResolvePayload
+from probekit.primitives import DnsResolve
 
 
 def run(ctx) -> None:
     for target in ctx.engagement.targets:
-        payload = DnsResolvePayload(
-            kind="dns.resolve",
-            capability="dns-query",
-            risk="passive",
-            target=target,
-        )
-        result = ctx.execute(payload)
+        primitive = DnsResolve(target=target)
+        result = ctx.execute(primitive)
         ctx.finding(
             "info",
             target,

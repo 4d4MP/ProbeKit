@@ -1,0 +1,19 @@
+profile:
+  id: "lab-active"
+  description: "Lab profile allowing active probes with higher limits."
+
+policy:
+  allowed_risks:
+    - "passive"
+    - "active"
+  allowed_capabilities:
+    - "dns-query"
+    - "http-read"
+    - "tcp-connect"
+    - "external-tool"
+  limits:
+    max_concurrent_actions: 15
+    timeout_seconds: 5.0
+    max_actions_per_session: 200
+  confirmations:
+    require_for: []
