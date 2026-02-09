@@ -1,0 +1,16 @@
+playbook:
+  id: "quick-recon"
+  description: "Run baseline safe recon"
+  inputs:
+    targets: list
+  steps:
+    - id: validate
+      run_plugin: core.scope.validate
+    - id: dns
+      run_plugin: net.dns.enumerate
+    - id: webfp
+      run_plugin: web.fingerprint
+    - id: tcp
+      run_plugin: net.tcp.connectivity
+    - id: report
+      command: report.generate

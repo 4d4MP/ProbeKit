@@ -15,10 +15,15 @@ policy:
     - "dns-query"
     - "http-read"
     - "tcp-connect"
+    - "external-tool"
   tcp_connect_ports:
     - 80
     - 443
   udp_connect_ports:
     - 53
-  max_concurrency: 10
-  timeout_seconds: 3.0
+  limits:
+    max_concurrent_actions: 10
+    timeout_seconds: 3.0
+    # max_actions_per_session: 100
+  confirmations:
+    require_for: []

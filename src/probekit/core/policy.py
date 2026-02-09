@@ -19,11 +19,10 @@ class PolicyDecision:
 
 
 def check_plugin_allowed(engagement: EngagementConfig, risk: str, capabilities: Iterable[str]) -> None:
-    if risk not in engagement.policy.allowed_risks:
-        raise PolicyError(f"Risk '{risk}' is not allowed by policy")
-    for capability in capabilities:
-        if capability not in engagement.policy.allowed_capabilities:
-            raise PolicyError(f"Capability '{capability}' is not allowed by policy")
+    evaluator = PolicyEvaluator(engagement)
+    decision = evaluator.allow_plugin(risk, capabilities)
+    if not decision.allowed:
+        raise PolicyError(decision.reason or "Policy denied plugin")
 
 
 def ensure_live_authorized(engagement: EngagementConfig) -> None:
@@ -76,3 +75,28 @@ def target_in_scope(target: str, scope_targets: list[str]) -> bool:
         if host.endswith(f".{item}"):
             return True
     return False
+
+
+class PolicyEvaluator:
+    def __init__(self, engagement: EngagementConfig) -> None:
+        self.engagement = engagement
+
+    def allow_plugin(self, risk: str, capabilities: Iterable[str]) -> PolicyDecision:
+        if risk not in self.engagement.policy.allowed_risks:
+            return PolicyDecision(False, f"Risk '{risk}' is not allowed by policy")
+        for capability in capabilities:
+            if capability not in self.engagement.policy.allowed_capabilities:
+                return PolicyDecision(False, f"Capability '{capability}' is not allowed by policy")
+        return PolicyDecision(True)
+
+    def allow_primitive(self, risk: str, capability: str) -> PolicyDecision:
+        if risk not in self.engagement.policy.allowed_risks:
+            return PolicyDecision(False, f"Risk '{risk}' is not allowed by policy")
+        if capability not in self.engagement.policy.allowed_capabilities:
+            return PolicyDecision(False, f"Capability '{capability}' is not allowed by policy")
+        return PolicyDecision(True)
+
+    def requires_confirmation(self, confirm_class: str | None) -> bool:
+        if not confirm_class:
+            return False
+        return confirm_class in self.engagement.policy.confirmations.require_for

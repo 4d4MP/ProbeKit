@@ -12,13 +12,25 @@ class ConfigError(ValueError):
 
 
 @dataclass(frozen=True)
+class PolicyLimits:
+    max_concurrent_actions: int = 10
+    timeout_seconds: float = 3.0
+    max_actions_per_session: int | None = None
+
+
+@dataclass(frozen=True)
+class PolicyConfirmations:
+    require_for: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class EngagementPolicy:
     allowed_risks: list[str]
     allowed_capabilities: list[str]
     tcp_connect_ports: list[int] = field(default_factory=lambda: [80, 443])
     udp_connect_ports: list[int] = field(default_factory=lambda: [53])
-    max_concurrency: int = 10
-    timeout_seconds: float = 3.0
+    limits: PolicyLimits = field(default_factory=PolicyLimits)
+    confirmations: PolicyConfirmations = field(default_factory=PolicyConfirmations)
 
 
 @dataclass(frozen=True)
@@ -116,21 +128,56 @@ def load_engagement(path: Path) -> EngagementConfig:
         "policy.udp_connect_ports",
     )
 
-    max_concurrency = policy_data.get("max_concurrency", 10)
-    if not isinstance(max_concurrency, int) or max_concurrency <= 0:
-        raise ConfigError("policy.max_concurrency must be a positive integer")
+    limits_data = policy_data.get("limits", {})
+    if limits_data is None:
+        limits_data = {}
+    if not isinstance(limits_data, dict):
+        raise ConfigError("policy.limits must be a mapping")
 
-    timeout_seconds = policy_data.get("timeout_seconds", 3.0)
+    max_concurrent_actions = limits_data.get(
+        "max_concurrent_actions",
+        policy_data.get("max_concurrency", policy_data.get("max_concurrent_actions", 10)),
+    )
+    if not isinstance(max_concurrent_actions, int) or max_concurrent_actions <= 0:
+        raise ConfigError("policy.limits.max_concurrent_actions must be a positive integer")
+
+    timeout_seconds = limits_data.get(
+        "timeout_seconds",
+        policy_data.get("timeout_seconds", 3.0),
+    )
     if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
-        raise ConfigError("policy.timeout_seconds must be a positive number")
+        raise ConfigError("policy.limits.timeout_seconds must be a positive number")
+
+    max_actions_per_session = limits_data.get(
+        "max_actions_per_session",
+        policy_data.get("max_actions_per_session"),
+    )
+    if max_actions_per_session is not None and (
+        not isinstance(max_actions_per_session, int) or max_actions_per_session <= 0
+    ):
+        raise ConfigError("policy.limits.max_actions_per_session must be a positive integer")
+
+    confirmations_data = policy_data.get("confirmations", {})
+    if confirmations_data is None:
+        confirmations_data = {}
+    if not isinstance(confirmations_data, dict):
+        raise ConfigError("policy.confirmations must be a mapping")
+    require_for = confirmations_data.get("require_for", [])
+    if not isinstance(require_for, list):
+        raise ConfigError("policy.confirmations.require_for must be a list")
+    require_for = [_require_str(item, "policy.confirmations.require_for[]") for item in require_for]
 
     policy = EngagementPolicy(
         allowed_risks=allowed_risks,
         allowed_capabilities=allowed_capabilities,
         tcp_connect_ports=tcp_connect_ports,
         udp_connect_ports=udp_connect_ports,
-        max_concurrency=max_concurrency,
-        timeout_seconds=float(timeout_seconds),
+        limits=PolicyLimits(
+            max_concurrent_actions=max_concurrent_actions,
+            timeout_seconds=float(timeout_seconds),
+            max_actions_per_session=max_actions_per_session,
+        ),
+        confirmations=PolicyConfirmations(require_for=require_for),
     )
 
     return EngagementConfig(
