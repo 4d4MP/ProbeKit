@@ -1,0 +1,9 @@
+name: "core.scope.validate"
+version: "0.1.0"
+description: "Validate engagement scope configuration."
+risk: "passive"
+capabilities: []
+entrypoint: "run.py:run"
+signing:
+  signed_by: null
+  signature: null

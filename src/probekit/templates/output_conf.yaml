@@ -1,0 +1,9 @@
+output:
+  directory: "output"
+  formats:
+    - "markdown"
+    - "json"
+  markdown:
+    filename: "report.md"
+  json:
+    filename: "report.json"

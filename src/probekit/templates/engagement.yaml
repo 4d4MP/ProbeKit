@@ -1,0 +1,24 @@
+engagement:
+  id: "eng-001"
+  client: "Example Client"
+  authorised: false
+  notes: "Authorised security testing only."
+
+scope:
+  - "example.com"
+
+policy:
+  allowed_risks:
+    - "passive"
+    - "active"
+  allowed_capabilities:
+    - "dns-query"
+    - "http-read"
+    - "tcp-connect"
+  tcp_connect_ports:
+    - 80
+    - 443
+  udp_connect_ports:
+    - 53
+  max_concurrency: 10
+  timeout_seconds: 3.0

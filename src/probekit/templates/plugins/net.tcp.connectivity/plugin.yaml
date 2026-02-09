@@ -1,0 +1,10 @@
+name: "net.tcp.connectivity"
+version: "0.1.0"
+description: "Check TCP connectivity for scoped targets."
+risk: "active"
+capabilities:
+  - "tcp-connect"
+entrypoint: "run.py:run"
+signing:
+  signed_by: null
+  signature: null

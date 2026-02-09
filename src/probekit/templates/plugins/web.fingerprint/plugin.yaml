@@ -1,0 +1,10 @@
+name: "web.fingerprint"
+version: "0.1.0"
+description: "Collect HTTP fingerprint information."
+risk: "passive"
+capabilities:
+  - "http-read"
+entrypoint: "run.py:run"
+signing:
+  signed_by: null
+  signature: null

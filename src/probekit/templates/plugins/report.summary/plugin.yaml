@@ -1,0 +1,9 @@
+name: "report.summary"
+version: "0.1.0"
+description: "Summarize session events."
+risk: "passive"
+capabilities: []
+entrypoint: "run.py:run"
+signing:
+  signed_by: null
+  signature: null
